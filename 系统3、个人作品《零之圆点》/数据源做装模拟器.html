@@ -1,0 +1,2341 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>零之圆点 · 数据源做装模拟器</title>
+<style>
+  :root {
+    --bg: #0b171a;
+    --panel: #122629;
+    --panel2: #183034;
+    --line: #2a4a4e;
+    --accent: #45d6c0;
+    --accent-dim: #2a9d8f;
+    --text: #dce9e8;
+    --text-dim: #8aa3a1;
+    --danger: #e57373;
+    --warn: #ffb74d;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
+    background:
+      radial-gradient(1200px 500px at 50% -100px, rgba(69,214,192,.12), transparent 60%),
+      linear-gradient(180deg, #0b171a, #0a1214);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  /* ===== 顶栏 ===== */
+  header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 28px;
+    border-bottom:1px solid var(--line);
+    background:rgba(18,38,41,.7);
+    backdrop-filter: blur(6px);
+    position:sticky; top:0; z-index:50;
+  }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .logo .icon {
+    width:34px; height:34px; border-radius:8px;
+    background: linear-gradient(135deg, var(--accent), #1e6b61);
+    display:flex; align-items:center; justify-content:center;
+    font-weight:800; color:#06231f; font-size:18px;
+    box-shadow: 0 0 18px rgba(69,214,192,.45);
+  }
+  .logo h1 { font-size:17px; letter-spacing:1px; }
+  .logo small { display:block; color:var(--text-dim); font-size:11px; letter-spacing:2px; }
+  main {
+    display:grid;
+    grid-template-columns: 270px 1fr 270px;
+    gap:18px;
+    padding:18px 24px 30px;
+    max-width:1400px; margin:0 auto;
+  }
+
+  /* ===== 面板通用 ===== */
+  .panel {
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:12px;
+    padding:16px;
+  }
+  .panel h2 {
+    font-size:13px; color:var(--accent);
+    letter-spacing:2px; margin-bottom:12px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel h2::before {
+    content:""; width:4px; height:14px; background:var(--accent);
+    border-radius:2px; display:inline-block;
+  }
+
+  /* ===== 左侧：选择区 ===== */
+  .sel-label { font-size:12px; color:var(--text-dim); margin:12px 0 8px; letter-spacing:1px; }
+  .sel-label:first-child { margin-top:0; }
+  .part-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .part-btn {
+    background:var(--panel2); border:1px solid var(--line);
+    color:var(--text); border-radius:8px; padding:9px 6px;
+    font-size:12px; cursor:pointer; transition:.15s; text-align:center;
+  }
+  .part-btn:hover { border-color:var(--accent-dim); color:var(--accent); }
+  .part-btn.active {
+    border-color:var(--accent); color:var(--accent);
+    background:rgba(69,214,192,.1);
+    box-shadow:0 0 10px rgba(69,214,192,.2);
+  }
+  .rar-grid { display:grid; grid-template-columns:1fr; gap:7px; }
+  .rar-btn {
+    display:flex; align-items:center; gap:10px;
+    background:var(--panel2); border:1px solid var(--line);
+    color:var(--text); border-radius:8px; padding:8px 12px;
+    font-size:12px; cursor:pointer; transition:.15s;
+  }
+  .rar-btn .dot { width:12px; height:12px; border-radius:50%; flex-shrink:0; }
+  .rar-btn .rar-name { flex:1; text-align:left; }
+  .rar-btn .rar-tier { color:var(--text-dim); font-size:11px; }
+  .rar-btn.active { background:rgba(255,255,255,.05); box-shadow:inset 0 0 0 1px currentColor; }
+  .gen-btn {
+    width:100%; margin-top:14px; padding:12px;
+    background:linear-gradient(135deg, var(--accent), var(--accent-dim));
+    border:none; border-radius:9px; color:#06231f; font-size:14px; font-weight:700;
+    cursor:pointer; letter-spacing:2px; transition:.15s;
+  }
+  .gen-btn:hover { filter:brightness(1.12); box-shadow:0 4px 20px rgba(69,214,192,.35); }
+  .gen-btn:active { transform:translateY(1px); }
+
+  /* ===== 中间：装备面板 ===== */
+  .equip-wrap { display:flex; flex-direction:column; }
+  .equip-card {
+    background:
+      linear-gradient(160deg, rgba(69,214,192,.06), transparent 40%),
+      var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px; padding:18px 20px 22px;
+    transition: border-color .3s, box-shadow .3s;
+    position:relative; overflow:hidden;
+  }
+  .equip-card::before {
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(400px 120px at 50% 0%, rgba(255,255,255,.04), transparent 70%);
+    pointer-events:none;
+  }
+  .equip-head {
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom:14px;
+  }
+  .equip-name { font-size:17px; font-weight:700; letter-spacing:1px; }
+  .equip-sub { font-size:11px; color:var(--text-dim); margin-top:3px; letter-spacing:1px; }
+
+  .main-stat {
+    display:flex; align-items:center; justify-content:space-between;
+    background:rgba(255,255,255,.04);
+    border:1px dashed var(--line);
+    border-radius:9px; padding:11px 14px; margin-bottom:14px;
+  }
+  .main-stat .label { font-size:12px; color:var(--text-dim); }
+  .main-stat .value { font-size:15px; font-weight:700; color:var(--accent); }
+
+  .slot-group { margin-bottom:10px; }
+  .slot-group-title {
+    font-size:11px; color:var(--text-dim); letter-spacing:2px;
+    margin-bottom:7px; display:flex; gap:16px;
+  }
+  .slot-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+  .slot {
+    border:1px solid var(--line); border-radius:10px;
+    padding:11px 13px; cursor:pointer; transition:.15s;
+    background:var(--panel2); min-height:58px; position:relative;
+  }
+  .slot.empty {
+    border-style:dashed; display:flex; align-items:center; justify-content:center;
+    color:var(--text-dim); font-size:12px; letter-spacing:2px;
+    background:transparent;
+  }
+  .slot.empty:hover { border-color:var(--accent-dim); color:var(--accent); }
+  .slot.filled:hover { border-color:var(--accent-dim); box-shadow:0 0 10px rgba(69,214,192,.12); }
+  .slot.locked { outline:2px solid var(--warn); outline-offset:-2px; }
+  .slot .slot-top { display:flex; align-items:center; gap:6px; margin-bottom:5px; }
+  .slot .mod-name { font-size:13px; font-weight:600; }
+  .slot .tier-badge {
+    font-size:10px; padding:1px 7px; border-radius:10px;
+    border:1px solid currentColor; letter-spacing:1px;
+  }
+  .slot .lock-badge { font-size:11px; color:var(--warn); margin-left:auto; }
+  .slot .mod-val { font-size:14px; font-weight:700; margin-top:2px; }
+  .slot .mod-meta { font-size:10px; color:var(--text-dim); margin-top:4px; letter-spacing:.5px; }
+  .slot.target {
+    border-color:var(--accent); box-shadow:0 0 14px rgba(69,214,192,.35);
+    transform:scale(1.02);
+  }
+
+  /* ===== 定向标签选择 ===== */
+  .tag-bar { display:none; margin-top:12px; }
+  .tag-bar.show { display:block; }
+  .tag-bar .tb-title { font-size:11px; color:var(--accent-dim); letter-spacing:1px; margin-bottom:7px; }
+  .tag-row { display:flex; flex-wrap:wrap; gap:7px; }
+  .tag-btn {
+    padding:6px 12px; border-radius:7px; font-size:12px; cursor:pointer; transition:.15s;
+    background:var(--panel2); border:1px solid var(--line); color:var(--text-dim);
+  }
+  .tag-btn:hover { border-color:var(--accent); color:var(--accent); }
+  .tag-btn.on { border-color:var(--accent); color:var(--accent); background:rgba(69,214,192,.12); font-weight:600; }
+
+  .hint {
+    margin-top:14px; font-size:12px; color:var(--text-dim);
+    background:rgba(69,214,192,.05); border:1px dashed var(--accent-dim);
+    border-radius:8px; padding:9px 12px; line-height:1.6; min-height:42px;
+  }
+  .hint b { color:var(--accent); }
+
+  /* ===== 右侧：通货区 ===== */
+  .cur-btn {
+    width:100%; display:flex; align-items:center; gap:10px;
+    background:var(--panel2); border:1px solid var(--line);
+    border-radius:9px; padding:10px 12px; cursor:pointer; transition:.15s;
+    margin-bottom:8px; text-align:left;
+  }
+  .cur-btn:hover { border-color:var(--accent-dim); }
+  .cur-btn.active {
+    border-color:var(--accent); background:rgba(69,214,192,.12);
+    box-shadow:0 0 12px rgba(69,214,192,.2);
+  }
+  .cur-btn .cur-icon {
+    width:30px; height:30px; border-radius:7px; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; font-size:15px;
+    background:linear-gradient(135deg, #2a4a4e, #1a3337);
+    border:1px solid var(--line);
+  }
+  .cur-btn .cur-info { flex:1; min-width:0; }
+  .cur-btn .cur-name { font-size:13px; font-weight:600; }
+  .cur-btn .cur-desc { font-size:10px; color:var(--text-dim); margin-top:2px; line-height:1.4; }
+  .cur-btn.disabled { opacity:.4; cursor:not-allowed; }
+
+  .spin-group {
+    margin-top:10px; border-top:1px dashed var(--line); padding-top:10px;
+  }
+  .spin-group .sg-title { font-size:11px; color:var(--accent-dim); letter-spacing:1px; margin-bottom:6px; }
+  .spin-row { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+  .spin-btn {
+    padding:8px 6px; border-radius:8px; font-size:12px; cursor:pointer; transition:.15s;
+    background:var(--panel2); border:1px solid var(--line); color:var(--text-dim); text-align:center;
+  }
+  .spin-btn:hover { border-color:var(--accent-dim); }
+  .spin-btn.on {
+    border-color:var(--accent); color:var(--accent);
+    background:rgba(69,214,192,.12); box-shadow:0 0 10px rgba(69,214,192,.2);
+    font-weight:600;
+  }
+
+  .reset-btn {
+    width:100%; margin-top:4px; padding:9px;
+    background:transparent; border:1px solid var(--danger);
+    color:var(--danger); border-radius:9px; font-size:12px; cursor:pointer;
+    letter-spacing:1px; transition:.15s;
+  }
+  .reset-btn:hover { background:rgba(229,115,115,.1); }
+
+  /* ===== 装备评分 ===== */
+  .score-panel { grid-column:1 / -1; }
+  .score-head { display:flex; align-items:center; gap:18px; flex-wrap:wrap; }
+  .score-num { font-size:44px; font-weight:800; line-height:1; letter-spacing:1px; }
+  .score-num small { font-size:14px; color:var(--text-dim); font-weight:400; }
+  .score-verdict {
+    font-size:15px; font-weight:600; padding:5px 14px; border-radius:8px;
+    border:1px solid currentColor; letter-spacing:1px;
+  }
+  .score-track {
+    margin-top:14px; height:10px; border-radius:6px;
+    background:var(--panel2); border:1px solid var(--line); overflow:hidden;
+  }
+  .score-fill { height:100%; border-radius:6px; transition:width .3s; }
+  .score-detail { margin-top:12px; font-size:11px; color:var(--text-dim); line-height:1.8; }
+  .score-detail b { color:var(--text); }
+  .score-detail .sc-item { display:inline-block; margin-right:14px; }
+
+  /* ===== 日志 ===== */
+  .log-panel { grid-column:1 / -1; }
+  .log-list { max-height:150px; overflow-y:auto; font-size:12px; }
+  .log-list .log-item {
+    padding:4px 2px; border-bottom:1px dashed rgba(42,74,78,.4);
+    color:var(--text-dim); display:flex; gap:10px;
+  }
+  .log-list .log-item .t { color:var(--accent-dim); flex-shrink:0; }
+  .log-list .log-item.ok { color:var(--text); }
+  .log-list .log-item.warn { color:var(--warn); }
+  .log-list .log-item.fail { color:var(--danger); }
+
+  /* ===== 更新日志 ===== */
+  .changelog-panel { grid-column:1 / -1; }
+  .changelog-list { max-height:240px; overflow-y:auto; font-size:12px; }
+  .changelog-item { padding:7px 2px; border-bottom:1px dashed rgba(42,74,78,.4); line-height:1.7; }
+  .changelog-item .ver { color:var(--accent); font-weight:700; margin-right:10px; }
+  .changelog-item .date { color:var(--text-dim); font-size:11px; margin-right:10px; }
+  .changelog-item ul { margin:4px 0 0 18px; color:var(--text-dim); }
+  .changelog-item li { margin:1px 0; }
+
+  @media (max-width:1100px) {
+    main { grid-template-columns: 1fr; }
+    .log-panel { grid-column: auto; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="icon">零</div>
+    <div>
+      <h1>数据源做装模拟器</h1>
+      <small>ZERO DOT · DATA SOURCE CRAFT SIMULATOR</small>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- 左侧：选择区 -->
+  <section class="panel">
+    <h2>数据源配置</h2>
+
+    <div class="sel-label">部位选择</div>
+    <div class="part-grid" id="partGrid"></div>
+
+    <div class="sel-label">稀有度选择</div>
+    <div class="rar-grid" id="rarGrid"></div>
+
+    <button class="gen-btn" id="genBtn">⟳ 生成全新数据源</button>
+  </section>
+
+  <!-- 中间：装备面板 -->
+  <section class="equip-wrap">
+    <div class="equip-card" id="equipCard">
+      <div class="equip-head">
+        <div>
+          <div class="equip-name" id="equipName">—</div>
+          <div class="equip-sub" id="equipSub">尚未生成</div>
+        </div>
+        <div id="equipRarityTag"></div>
+      </div>
+
+      <div class="main-stat">
+        <span class="label">主词条</span>
+        <span class="value" id="mainStat">—</span>
+      </div>
+
+      <div class="slot-group">
+        <div class="slot-group-title"><span>◆ 前缀 AFFIX ×2</span></div>
+        <div class="slot-grid">
+          <div class="slot empty" data-idx="0">空槽位</div>
+          <div class="slot empty" data-idx="1">空槽位</div>
+        </div>
+      </div>
+
+      <div class="slot-group">
+        <div class="slot-group-title"><span>◇ 后缀 SUFFIX ×2</span></div>
+        <div class="slot-grid">
+          <div class="slot empty" data-idx="2">空槽位</div>
+          <div class="slot empty" data-idx="3">空槽位</div>
+        </div>
+      </div>
+
+      <div class="tag-bar" id="tagBar"></div>
+      <div class="hint" id="hint">选择通货后执行做装操作。</div>
+    </div>
+  </section>
+
+  <!-- 右侧：通货区 -->
+  <section class="panel">
+    <h2>数据指令</h2>
+    <div id="curGrid"></div>
+    <button class="reset-btn" id="resetBtn">✕ 重置全部</button>
+  </section>
+
+  <!-- 装备评分 -->
+  <section class="panel score-panel">
+    <h2>装备评分</h2>
+    <div class="score-head">
+      <div class="score-num" id="scoreNum">0<small>/100</small></div>
+      <div class="score-verdict" id="scoreVerdict">—</div>
+    </div>
+    <div class="score-track"><div class="score-fill" id="scoreFill" style="width:0%"></div></div>
+    <div class="score-detail" id="scoreDetail">生成数据源后显示评分明细</div>
+  </section>
+
+  <!-- 日志 -->
+  <section class="panel log-panel">
+    <h2>做装日志</h2>
+    <div class="log-list" id="logList"></div>
+  </section>
+
+  <!-- 更新日志 -->
+  <section class="panel changelog-panel">
+    <h2>更新日志</h2>
+    <div class="changelog-list" id="changelogList"></div>
+  </section>
+</main>
+
+<script>
+// ============================================================
+// 零之圆点 · 数据源词条制作 — 配置数据 data.js
+// 数据源：飞书在线表格（UV4hsCHpMh2LxPtqA73cRXB5nKh） 2026-10-13 同步
+// 词缀 40 条（20前缀+20后缀）| 通货 9 种 | 稀有度初始2~3条 | 暴击不互斥
+// 全部配置内嵌为 JS 变量，无外部依赖（无 fetch / 无 JSON 文件）
+// ============================================================
+
+const BASES = [
+  {
+    "id": "SJY-1",
+    "part": "限制环",
+    "mainStatPool": "固定：HP",
+    "allowedTags": [
+      "生命",
+      "防御",
+      "治疗"
+    ],
+    "desc": "数据体的核心存储单元，决定生存能力，主词条固定生命"
+  },
+  {
+    "id": "SJY-2",
+    "part": "发射器",
+    "mainStatPool": "固定：ATK",
+    "allowedTags": [
+      "攻击",
+      "暴击",
+      "速度"
+    ],
+    "desc": "数据体的输出接口，决定攻击能力，主词条固定攻击"
+  },
+  {
+    "id": "SJY-3",
+    "part": "计数器",
+    "mainStatPool": "HP% / ATK% / DEF% / 能量恢复%",
+    "allowedTags": [
+      "生命",
+      "攻击",
+      "防御",
+      "充能"
+    ],
+    "desc": "数据体的时间节拍器，主词条在四种百分比间随机"
+  },
+  {
+    "id": "SJY-4",
+    "part": "反应堆",
+    "mainStatPool": "属性伤害% / HP% / ATK% / DEF%",
+    "allowedTags": [
+      "元素",
+      "攻击",
+      "防御",
+      "生命"
+    ],
+    "desc": "数据体的元素容器，主词条在元素伤害与基础属性间随机"
+  },
+  {
+    "id": "SJY-5",
+    "part": "控制器",
+    "mainStatPool": "暴击率 / 暴击伤害 / SPI% / HP% / ATK% / DEF%",
+    "allowedTags": [
+      "暴击",
+      "治疗",
+      "防御",
+      "攻击",
+      "生命",
+      "精神"
+    ],
+    "desc": "数据体的决策核心，主词条池最丰富，含暴击与精神"
+  }
+];
+
+const MODS = [
+  {
+    "id": "CZ-L-1",
+    "name": "生命值",
+    "type": "前缀",
+    "tag": "生命",
+    "esg": "EG-A",
+    "weight": 0.064,
+    "unit": "固定值",
+    "tiers": {
+      "T1": {
+        "min": 100.0,
+        "max": 120.0
+      },
+      "T2": {
+        "min": 80.0,
+        "max": 99.0
+      },
+      "T3": {
+        "min": 60.0,
+        "max": 79.0
+      },
+      "T4": {
+        "min": 40.0,
+        "max": 59.0
+      },
+      "T5": {
+        "min": 20.0,
+        "max": 39.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-2",
+    "name": "生命百分比",
+    "type": "前缀",
+    "tag": "生命",
+    "esg": "EG-A",
+    "weight": 0.051,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.9
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.9
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.9
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-3",
+    "name": "攻击力",
+    "type": "前缀",
+    "tag": "攻击",
+    "esg": "EG-B",
+    "weight": 0.064,
+    "unit": "固定值",
+    "tiers": {
+      "T1": {
+        "min": 40.0,
+        "max": 50.0
+      },
+      "T2": {
+        "min": 32.0,
+        "max": 39.0
+      },
+      "T3": {
+        "min": 24.0,
+        "max": 31.0
+      },
+      "T4": {
+        "min": 16.0,
+        "max": 23.0
+      },
+      "T5": {
+        "min": 8.0,
+        "max": 15.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-4",
+    "name": "攻击百分比",
+    "type": "前缀",
+    "tag": "攻击",
+    "esg": "EG-B",
+    "weight": 0.051,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T2": {
+        "min": 10.0,
+        "max": 11.9
+      },
+      "T3": {
+        "min": 7.0,
+        "max": 9.9
+      },
+      "T4": {
+        "min": 5.0,
+        "max": 6.9
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 4.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-5",
+    "name": "防御力",
+    "type": "前缀",
+    "tag": "防御",
+    "esg": "EG-C",
+    "weight": 0.064,
+    "unit": "固定值",
+    "tiers": {
+      "T1": {
+        "min": 40.0,
+        "max": 50.0
+      },
+      "T2": {
+        "min": 32.0,
+        "max": 39.0
+      },
+      "T3": {
+        "min": 24.0,
+        "max": 31.0
+      },
+      "T4": {
+        "min": 16.0,
+        "max": 23.0
+      },
+      "T5": {
+        "min": 8.0,
+        "max": 15.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-6",
+    "name": "防御百分比",
+    "type": "前缀",
+    "tag": "防御",
+    "esg": "EG-C",
+    "weight": 0.051,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-7",
+    "name": "精神百分比",
+    "type": "前缀",
+    "tag": "精神",
+    "esg": "EG-F",
+    "weight": 0.038,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T2": {
+        "min": 10.0,
+        "max": 11.9
+      },
+      "T3": {
+        "min": 7.0,
+        "max": 9.9
+      },
+      "T4": {
+        "min": 5.0,
+        "max": 6.9
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 4.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-8",
+    "name": "速度百分比",
+    "type": "前缀",
+    "tag": "速度",
+    "esg": "EG-G",
+    "weight": 0.032,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.5,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.0,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.5,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-9",
+    "name": "能量恢复效率",
+    "type": "前缀",
+    "tag": "充能",
+    "esg": "EG-E",
+    "weight": 0.038,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 20.0,
+        "max": 25.0
+      },
+      "T2": {
+        "min": 16.0,
+        "max": 19.0
+      },
+      "T3": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T4": {
+        "min": 8.0,
+        "max": 11.0
+      },
+      "T5": {
+        "min": 4.0,
+        "max": 7.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-10",
+    "name": "元素伤害加成",
+    "type": "前缀",
+    "tag": "元素",
+    "esg": "-",
+    "weight": 0.045,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-11",
+    "name": "数据再生率",
+    "type": "前缀",
+    "tag": "生命",
+    "esg": "-",
+    "weight": 0.04,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 2.0,
+        "max": 3.0
+      },
+      "T2": {
+        "min": 1.6,
+        "max": 1.9
+      },
+      "T3": {
+        "min": 1.2,
+        "max": 1.5
+      },
+      "T4": {
+        "min": 0.8,
+        "max": 1.1
+      },
+      "T5": {
+        "min": 0.4,
+        "max": 0.7
+      }
+    }
+  },
+  {
+    "id": "CZ-L-12",
+    "name": "全元素伤害加成",
+    "type": "前缀",
+    "tag": "元素",
+    "esg": "-",
+    "weight": 0.04,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-13",
+    "name": "护盾转化率",
+    "type": "前缀",
+    "tag": "防御",
+    "esg": "-",
+    "weight": 0.06,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-14",
+    "name": "精神恢复效率",
+    "type": "前缀",
+    "tag": "精神",
+    "esg": "-",
+    "weight": 0.05,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 20.0,
+        "max": 25.0
+      },
+      "T2": {
+        "min": 16.0,
+        "max": 19.0
+      },
+      "T3": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T4": {
+        "min": 8.0,
+        "max": 11.0
+      },
+      "T5": {
+        "min": 4.0,
+        "max": 7.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-15",
+    "name": "移动速度",
+    "type": "前缀",
+    "tag": "速度",
+    "esg": "-",
+    "weight": 0.04,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.5,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.0,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.5,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-16",
+    "name": "异常伤害加成",
+    "type": "前缀",
+    "tag": "元素",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-17",
+    "name": "充能上限",
+    "type": "前缀",
+    "tag": "充能",
+    "esg": "-",
+    "weight": 0.05,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 20.0,
+        "max": 25.0
+      },
+      "T2": {
+        "min": 16.0,
+        "max": 19.0
+      },
+      "T3": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T4": {
+        "min": 8.0,
+        "max": 11.0
+      },
+      "T5": {
+        "min": 4.0,
+        "max": 7.0
+      }
+    }
+  },
+  {
+    "id": "CZ-L-18",
+    "name": "攻击范围",
+    "type": "前缀",
+    "tag": "攻击",
+    "esg": "-",
+    "weight": 0.06,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-19",
+    "name": "命中率",
+    "type": "前缀",
+    "tag": "攻击",
+    "esg": "-",
+    "weight": 0.052,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.5,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.0,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.5,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-L-20",
+    "name": "格挡率",
+    "type": "前缀",
+    "tag": "防御",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T2": {
+        "min": 9.6,
+        "max": 11.9
+      },
+      "T3": {
+        "min": 7.2,
+        "max": 8.9
+      },
+      "T4": {
+        "min": 4.8,
+        "max": 6.9
+      },
+      "T5": {
+        "min": 2.4,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-1",
+    "name": "暴击率",
+    "type": "后缀",
+    "tag": "暴击",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.5,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.0,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.5,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-2",
+    "name": "暴击伤害",
+    "type": "后缀",
+    "tag": "暴击",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 25.0,
+        "max": 30.0
+      },
+      "T2": {
+        "min": 20.0,
+        "max": 24.9
+      },
+      "T3": {
+        "min": 15.0,
+        "max": 19.9
+      },
+      "T4": {
+        "min": 10.0,
+        "max": 14.9
+      },
+      "T5": {
+        "min": 5.0,
+        "max": 9.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-3",
+    "name": "治疗加成",
+    "type": "后缀",
+    "tag": "治疗",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-R-4",
+    "name": "冷却缩减",
+    "type": "后缀",
+    "tag": "充能",
+    "esg": "EG-E",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T2": {
+        "min": 9.0,
+        "max": 11.9
+      },
+      "T3": {
+        "min": 7.0,
+        "max": 8.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 6.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-5",
+    "name": "异常抵抗",
+    "type": "后缀",
+    "tag": "防御",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 20.0,
+        "max": 25.0
+      },
+      "T2": {
+        "min": 16.0,
+        "max": 19.0
+      },
+      "T3": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T4": {
+        "min": 8.0,
+        "max": 11.0
+      },
+      "T5": {
+        "min": 4.0,
+        "max": 7.0
+      }
+    }
+  },
+  {
+    "id": "CZ-R-6",
+    "name": "生命偷取",
+    "type": "后缀",
+    "tag": "生命",
+    "esg": "-",
+    "weight": 0.032,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 5.0,
+        "max": 8.0
+      },
+      "T2": {
+        "min": 4.0,
+        "max": 4.9
+      },
+      "T3": {
+        "min": 3.0,
+        "max": 3.9
+      },
+      "T4": {
+        "min": 2.0,
+        "max": 2.9
+      },
+      "T5": {
+        "min": 1.0,
+        "max": 1.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-7",
+    "name": "元素抗性穿透",
+    "type": "后缀",
+    "tag": "元素",
+    "esg": "-",
+    "weight": 0.045,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-8",
+    "name": "护甲穿透",
+    "type": "后缀",
+    "tag": "攻击",
+    "esg": "-",
+    "weight": 0.032,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-R-9",
+    "name": "攻击速度",
+    "type": "后缀",
+    "tag": "速度",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-10",
+    "name": "全元素抗性",
+    "type": "后缀",
+    "tag": "防御",
+    "esg": "-",
+    "weight": 0.065,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-11",
+    "name": "格挡穿透",
+    "type": "后缀",
+    "tag": "防御",
+    "esg": "-",
+    "weight": 0.045,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-12",
+    "name": "受击回能",
+    "type": "后缀",
+    "tag": "充能",
+    "esg": "-",
+    "weight": 0.057,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.4,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.8,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.2,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.6,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-13",
+    "name": "受治疗效果",
+    "type": "后缀",
+    "tag": "治疗",
+    "esg": "-",
+    "weight": 0.052,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-R-14",
+    "name": "异常几率",
+    "type": "后缀",
+    "tag": "元素",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.5,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.0,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.5,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-15",
+    "name": "濒死恢复",
+    "type": "后缀",
+    "tag": "生命",
+    "esg": "-",
+    "weight": 0.04,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 20.0,
+        "max": 25.0
+      },
+      "T2": {
+        "min": 16.0,
+        "max": 19.0
+      },
+      "T3": {
+        "min": 12.0,
+        "max": 15.0
+      },
+      "T4": {
+        "min": 8.0,
+        "max": 11.0
+      },
+      "T5": {
+        "min": 4.0,
+        "max": 7.0
+      }
+    }
+  },
+  {
+    "id": "CZ-R-16",
+    "name": "反伤",
+    "type": "后缀",
+    "tag": "防御",
+    "esg": "-",
+    "weight": 0.052,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 10.0,
+        "max": 12.0
+      },
+      "T2": {
+        "min": 8.0,
+        "max": 9.9
+      },
+      "T3": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T4": {
+        "min": 4.0,
+        "max": 5.9
+      },
+      "T5": {
+        "min": 2.0,
+        "max": 3.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-17",
+    "name": "暴击恢复",
+    "type": "后缀",
+    "tag": "暴击",
+    "esg": "-",
+    "weight": 0.04,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 5.0,
+        "max": 8.0
+      },
+      "T2": {
+        "min": 4.0,
+        "max": 4.9
+      },
+      "T3": {
+        "min": 3.0,
+        "max": 3.9
+      },
+      "T4": {
+        "min": 2.0,
+        "max": 2.9
+      },
+      "T5": {
+        "min": 1.0,
+        "max": 1.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-18",
+    "name": "闪避率",
+    "type": "后缀",
+    "tag": "速度",
+    "esg": "-",
+    "weight": 0.055,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 8.0,
+        "max": 10.0
+      },
+      "T2": {
+        "min": 6.0,
+        "max": 7.9
+      },
+      "T3": {
+        "min": 4.5,
+        "max": 5.9
+      },
+      "T4": {
+        "min": 3.0,
+        "max": 4.4
+      },
+      "T5": {
+        "min": 1.5,
+        "max": 2.9
+      }
+    }
+  },
+  {
+    "id": "CZ-R-19",
+    "name": "控制抗性",
+    "type": "后缀",
+    "tag": "精神",
+    "esg": "-",
+    "weight": 0.05,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  },
+  {
+    "id": "CZ-R-20",
+    "name": "连击伤害",
+    "type": "后缀",
+    "tag": "攻击",
+    "esg": "-",
+    "weight": 0.05,
+    "unit": "%",
+    "tiers": {
+      "T1": {
+        "min": 15.0,
+        "max": 18.0
+      },
+      "T2": {
+        "min": 12.0,
+        "max": 14.0
+      },
+      "T3": {
+        "min": 9.0,
+        "max": 11.0
+      },
+      "T4": {
+        "min": 6.0,
+        "max": 8.0
+      },
+      "T5": {
+        "min": 3.0,
+        "max": 5.0
+      }
+    }
+  }
+];
+
+const RARITIES = [
+  {
+    "id": "SJY-T-1",
+    "name": "普通",
+    "enName": "Common",
+    "maxTier": "T5",
+    "modCount": "2前缀+2后缀（固定4条，初始2~3条）",
+    "valueMultiplier": 1.0,
+    "hex": "#9E9E9E"
+  },
+  {
+    "id": "SJY-T-2",
+    "name": "精良",
+    "enName": "Uncommon",
+    "maxTier": "T4",
+    "modCount": "2前缀+2后缀（固定4条，初始2~3条）",
+    "valueMultiplier": 1.1,
+    "hex": "#4CAF50"
+  },
+  {
+    "id": "SJY-T-3",
+    "name": "稀有",
+    "enName": "Rare",
+    "maxTier": "T3",
+    "modCount": "2前缀+2后缀（固定4条，初始2~3条）",
+    "valueMultiplier": 1.25,
+    "hex": "#2196F3"
+  },
+  {
+    "id": "SJY-T-4",
+    "name": "史诗",
+    "enName": "Epic",
+    "maxTier": "T2",
+    "modCount": "2前缀+2后缀（固定4条，初始2~3条）",
+    "valueMultiplier": 1.4,
+    "hex": "#9C27B0"
+  },
+  {
+    "id": "SJY-T-5",
+    "name": "传说",
+    "enName": "Legendary",
+    "maxTier": "T1",
+    "modCount": "2前缀+2后缀（固定4条，初始2~3条）",
+    "valueMultiplier": 1.6,
+    "hex": "#FF9800"
+  }
+];
+
+const CURRENCIES = [
+  {
+    "id": "TH-1",
+    "name": "削除代码",
+    "category": "删减",
+    "effect": "删除装备上一条随机词缀（前缀/后缀随机），空出该词缀位",
+    "limit": "仅能在已存在词条上使用；删除后词条位空出",
+    "source": "冠名怪掉落 / 副本通关奖励"
+  },
+  {
+    "id": "TH-2",
+    "name": "增殖代码",
+    "category": "增补",
+    "effect": "在装备的随机一条空闲缀位上增加一条随机新词缀（受稀有度最高阶位限制）",
+    "limit": "装备词条已满（2前+2后）时无法使用",
+    "source": "冠名怪掉落 / 高难副本"
+  },
+  {
+    "id": "TH-3",
+    "name": "锁定代码",
+    "category": "保护",
+    "effect": "随机锁定1条已存在词缀，后续削除/增补/升阶时该词缀保持不变",
+    "limit": "每件装备最多锁定1条词缀，仅在存在三条及以上词缀时可用",
+    "source": "冠名怪掉落 / 周常BOSS"
+  },
+  {
+    "id": "TH-4",
+    "name": "定向代码",
+    "category": "定向",
+    "effect": "强制将指定词条替换为指定词缀标签池内的随机词条",
+    "limit": "目标词条必须与部位允许标签匹配",
+    "source": "特殊BOSS / 版本活动"
+  },
+  {
+    "id": "TH-5",
+    "name": "净化代码",
+    "category": "数值重roll",
+    "effect": "词条种类不变，重新随机当前所有词条的数值区间",
+    "limit": "无",
+    "source": "普通怪物掉落 / 商店兑换"
+  },
+  {
+    "id": "TH-6",
+    "name": "左旋削除",
+    "category": "定向",
+    "effect": "激活后，使你的下一次削除代码削除词缀定向为前缀",
+    "limit": "可以自动切换激活状态，仅在激活时生效",
+    "source": "普通怪物掉落 / 商店兑换"
+  },
+  {
+    "id": "TH-7",
+    "name": "右旋削除",
+    "category": "定向",
+    "effect": "激活后，使你的下一次削除代码削除词缀定向为后缀",
+    "limit": "可以自动切换激活状态，仅在激活时生效",
+    "source": "普通怪物掉落 / 商店兑换"
+  },
+  {
+    "id": "TH-8",
+    "name": "左旋增殖",
+    "category": "定向",
+    "effect": "激活后，使你的下一次增殖代码添加词缀定向为前缀",
+    "limit": "可以自动切换激活状态，仅在激活时生效",
+    "source": "普通怪物掉落 / 商店兑换"
+  },
+  {
+    "id": "TH-9",
+    "name": "右旋增殖",
+    "category": "定向",
+    "effect": "激活后，使你的下一次增殖代码添加词缀定向为后缀",
+    "limit": "可以自动切换激活状态，仅在激活时生效",
+    "source": "普通怪物掉落 / 商店兑换"
+  }
+];
+
+window.DATA_SOURCE = { BASES, MODS, RARITIES, CURRENCIES };
+</script>
+<script>
+/* ============================================================
+ * 零之圆点 · 数据源做装模拟器（v2 · 数据指令版）
+ * 规则（2026-10-13 飞书权威表）：
+ *  - 部位 5 个，词缀匹配部位允许标签
+ *  - 稀有度 5 级：只控最高可出阶位，初始 2~3 条词缀，可增殖至 4 条
+ *  - 词缀 40 条（20 前缀 + 20 后缀），权重前后缀各自归一化
+ *  - 暴击率 / 暴击伤害不再互斥（EG-D 已取消）
+ *  - 通货 9 种：削除/增殖/锁定/定向/净化 + 左旋削除/右旋削除/左旋增殖/右旋增殖
+ *  - 锁定最多 1 条，仅在存在 3 条及以上词缀时可用
+ * ============================================================ */
+(function () {
+  "use strict";
+
+  const D = window.DATA_SOURCE;
+  const { BASES, MODS, RARITIES, CURRENCIES } = D;
+
+  const state = {
+    base: BASES[0],
+    rarity: RARITIES[4],
+    mainStat: "HP",
+    slots: [null, null, null, null],   // {mod, tier, value}
+    lockedIdx: -1,                     // 锁定槽（最多1条）
+    targetMode: false,                 // 定向代码状态：false=未激活 / "select"=待选标签 / {side,tag}=已选标签池
+    spin: { del: 0, add: 0 },          // 0=任意 1=前缀 2=后缀
+  };
+
+  const $ = (sel) => document.querySelector(sel);
+
+  // ---------- 工具 ----------
+  function tierLevel(t) { return parseInt(t.charAt(1), 10); }
+  function prefixPool(base) { return MODS.filter(m => m.type === "前缀" && base.allowedTags.includes(m.tag)); }
+  function suffixPool(base) { return MODS.filter(m => m.type === "后缀" && base.allowedTags.includes(m.tag)); }
+  function weightedRandom(pool) {
+    const total = pool.reduce((s, m) => s + m.weight, 0);
+    let r = Math.random() * total;
+    for (const m of pool) { r -= m.weight; if (r <= 0) return m; }
+    return pool[pool.length - 1];
+  }
+  function randomTier(maxTier) {
+    const maxL = tierLevel(maxTier);
+    const l = maxL + Math.floor(Math.random() * (6 - maxL));
+    return "T" + l;
+  }
+  function rollValue(mod, tier, rarity) {
+    const t = mod.tiers[tier];
+    const base = t.min + Math.random() * (t.max - t.min);
+    return base * rarity.valueMultiplier;
+  }
+  function fmtValue(mod, value) {
+    return mod.unit === "%" ? value.toFixed(1) + "%" : String(Math.round(value));
+  }
+  function rollMainStat(base) {
+    const pool = base.mainStatPool;
+    if (pool.indexOf("固定：") === 0) return pool.slice(3);
+    const opts = pool.split("/").map(s => s.trim()).filter(Boolean);
+    return opts[Math.floor(Math.random() * opts.length)];
+  }
+
+  // 生成单槽词条（排除同ID + 互斥组）
+  function rollSlot(idx) {
+    const isPrefix = idx < 2;
+    const pool = isPrefix ? prefixPool(state.base) : suffixPool(state.base);
+    const sameIdx = isPrefix ? [0, 1] : [2, 3];
+    const existing = sameIdx.filter(i => state.slots[i]).map(i => state.slots[i].mod);
+    const usedIds = new Set(existing.map(m => m.id));
+    const esgUsed = new Set(existing.map(m => m.esg).filter(e => e !== "-"));
+    const cand = pool.filter(m => !usedIds.has(m.id) && !(m.esg !== "-" && esgUsed.has(m.esg)));
+    if (!cand.length) return false;
+    const mod = weightedRandom(cand);
+    const tier = randomTier(state.rarity.maxTier);
+    const value = rollValue(mod, tier, state.rarity);
+    state.slots[idx] = { mod, tier, value };
+    return true;
+  }
+
+  function filledCount() { return state.slots.filter(Boolean).length; }
+
+  // ---------- 生成 ----------
+  function generateEquip() {
+    state.slots = [null, null, null, null];
+    state.lockedIdx = -1;
+    state.targetMode = false;
+    state.mainStat = rollMainStat(state.base);
+    // 初始 2~3 条（前缀1~2 + 后缀1~2）
+    const total = 2 + Math.floor(Math.random() * 2);
+    const preMin = Math.max(1, total - 2), preMax = Math.min(2, total - 1);
+    const preCnt = preMin + Math.floor(Math.random() * (preMax - preMin + 1));
+    const sufCnt = total - preCnt;
+    for (let k = 0, pi = 0; k < preCnt && pi < 2; pi++) if (rollSlot(pi)) k++;
+    for (let k = 0, si = 2; k < sufCnt && si < 4; si++) if (rollSlot(si)) k++;
+    log("生成全新数据源：<b>" + state.base.part + "</b> · " + state.rarity.name + "（初始 " + filledCount() + " 条）", "ok");
+    render();
+  }
+
+  // ---------- 通货效果 ----------
+  function doDelete() {
+    let cand = [];
+    for (let i = 0; i < 4; i++) if (state.slots[i] && i !== state.lockedIdx) cand.push(i);
+    if (state.spin.del === 1) cand = cand.filter(i => i < 2);
+    if (state.spin.del === 2) cand = cand.filter(i => i >= 2);
+    if (!cand.length) { log("削除代码：没有可抹除的词条" + (state.spin.del ? "（当前旋向无匹配）" : ""), "warn"); return; }
+    const idx = cand[Math.floor(Math.random() * cand.length)];
+    const name = state.slots[idx].mod.name;
+    state.slots[idx] = null;
+    log("削除代码：随机抹除「" + name + "」", "ok");
+    render();
+  }
+
+  function doAdd() {
+    let empties = [];
+    for (let i = 0; i < 4; i++) if (!state.slots[i]) empties.push(i);
+    if (state.spin.add === 1) empties = empties.filter(i => i < 2);
+    if (state.spin.add === 2) empties = empties.filter(i => i >= 2);
+    if (!empties.length) { log("增殖代码：没有可写入的空闲缀位" + (state.spin.add ? "（当前旋向无空位）" : ""), "warn"); return; }
+    for (const idx of empties) {
+      if (rollSlot(idx)) {
+        const s = state.slots[idx];
+        log("增殖代码：写入「" + s.mod.name + "」(" + s.tier + " " + fmtValue(s.mod, s.value) + ")", "ok");
+        render();
+        return;
+      }
+    }
+    log("增殖代码：候选词缀受限（互斥/重复规则），写入失败", "fail");
+  }
+
+  function doLock() {
+    if (filledCount() < 3) { log("锁定代码：仅在存在三条及以上词缀时可用", "warn"); return; }
+    if (state.lockedIdx >= 0) {
+      log("锁定代码：解除锁定「" + state.slots[state.lockedIdx].mod.name + "」", "ok");
+      state.lockedIdx = -1;
+      render();
+      return;
+    }
+    const cand = [];
+    for (let i = 0; i < 4; i++) if (state.slots[i]) cand.push(i);
+    const idx = cand[Math.floor(Math.random() * cand.length)];
+    state.lockedIdx = idx;
+    log("锁定代码：随机锁定「" + state.slots[idx].mod.name + "」", "ok");
+    render();
+  }
+
+  function doPurify() {
+    let n = 0;
+    for (let i = 0; i < 4; i++) {
+      // 锁定词条不受净化代码影响
+      if (state.slots[i] && i !== state.lockedIdx) {
+        state.slots[i].value = rollValue(state.slots[i].mod, state.slots[i].tier, state.rarity);
+        n++;
+      }
+    }
+    log("净化代码：" + n + " 条词条数值已重新随机" + (state.lockedIdx >= 0 ? "（锁定词条不受影响）" : ""), "ok");
+    render();
+  }
+
+  function doTarget(idx) {
+    if (!state.slots[idx]) return;
+    const tm = state.targetMode;
+    if (!tm || typeof tm === "string") return;
+    const slotSide = idx < 2 ? "前缀" : "后缀";
+    // 标签侧与词条槽位侧必须一致
+    if (tm.side !== slotSide) {
+      log("定向代码：「" + tm.tag + "」属于" + tm.side + "标签，请点击" + tm.side + "词条（当前为" + slotSide + "词条）", "warn");
+      return;
+    }
+    const poolAll = slotSide === "前缀" ? prefixPool(state.base) : suffixPool(state.base);
+    // 从选定标签池中筛选（同前后缀类型 + 标签匹配）
+    const pool = poolAll.filter(m => m.tag === tm.tag);
+    const sameIdx = idx < 2 ? [0, 1] : [2, 3];
+    const others = sameIdx.filter(i => i !== idx && state.slots[i]).map(i => state.slots[i].mod);
+    const usedIds = new Set(others.map(m => m.id));
+    const esgUsed = new Set(others.map(m => m.esg).filter(e => e !== "-"));
+    const cand = pool.filter(m => m.id !== state.slots[idx].mod.id && !usedIds.has(m.id) && !(m.esg !== "-" && esgUsed.has(m.esg)));
+    if (!cand.length) { log("定向代码：" + tm.side + "标签池「" + tm.tag + "」无可替换的候选词缀", "fail"); state.targetMode = false; render(); return; }
+    const mod = weightedRandom(cand);
+    const tier = randomTier(state.rarity.maxTier);
+    const value = rollValue(mod, tier, state.rarity);
+    log("定向代码：「" + state.slots[idx].mod.name + "」→「" + mod.name + "」（" + tm.side + "标签池：" + tm.tag + "）", "ok");
+    state.slots[idx] = { mod, tier, value };
+    state.targetMode = false;
+    render();
+  }
+
+  // 旋向开关：kind=del/add, dir=1(左/前缀) 2(右/后缀)
+  function toggleSpin(kind, dir) {
+    state.spin[kind] = (state.spin[kind] === dir) ? 0 : dir;
+    render();
+  }
+
+  // ---------- 日志 ----------
+  function log(html, cls) {
+    const list = $("#logList");
+    const div = document.createElement("div");
+    div.className = "log-item " + (cls || "");
+    const now = new Date();
+    const t = now.getHours().toString().padStart(2, "0") + ":" + now.getMinutes().toString().padStart(2, "0") + ":" + now.getSeconds().toString().padStart(2, "0");
+    div.innerHTML = '<span class="t">' + t + '</span><span>' + html + "</span>";
+    list.prepend(div);
+    while (list.children.length > 80) list.lastChild.remove();
+  }
+
+  // ---------- 更新日志 ----------
+  const CHANGELOG = [
+    {
+      ver: "v2.2", date: "2026-10-13",
+      items: [
+        "定向代码改为从选定标签池中随机替换，标签池覆盖词缀表全部标签并划分前缀/后缀两组",
+        "净化代码不再作用于已锁定词条",
+        "词缀「无视防御」更名为「护甲穿透」",
+      ],
+    },
+    {
+      ver: "v2.1", date: "2026-10-13",
+      items: [
+        "移除顶栏角标文案",
+        "新增装备评分系统：每条词缀满分 25、合计 100 分，按总分给出四档判定词（做装的极致 / 说不定能卖个好价钱 / 勉勉强强还能用 / 狗都看不上）",
+        "精简通货描述，强调锁定代码需存在 3 条及以上词缀时方可使用",
+      ],
+    },
+    {
+      ver: "v2.0", date: "2026-10-13",
+      items: [
+        "全量重写做装逻辑，同步飞书权威配置表",
+        "词缀扩充至 40 条（20 前缀 + 20 后缀），前后缀权重各自归一化",
+        "暴击率 / 暴击伤害取消互斥",
+        "通货改为 9 种代码指令：削除 / 增殖 / 锁定 / 定向 / 净化 + 左旋·右旋削除 + 左旋·右旋增殖",
+        "稀有度只控制最高可出阶位，初始生成 2~3 条词缀，可增殖至 4 条",
+      ],
+    },
+  ];
+
+  function renderChangelog() {
+    const list = $("#changelogList");
+    list.innerHTML = CHANGELOG.map(c =>
+      '<div class="changelog-item"><span class="ver">' + c.ver + '</span><span class="date">' + c.date + "</span>" +
+      "<ul>" + c.items.map(i => "<li>" + i + "</li>").join("") + "</ul></div>"
+    ).join("");
+  }
+
+  // ---------- 装备评分 ----------
+  const VERDICTS = [
+    { min: 90, text: "做装的极致", color: "#FFD54F" },
+    { min: 70, text: "说不定能卖个好价钱", color: "#CE93D8" },
+    { min: 40, text: "勉勉强强还能用", color: "#81C784" },
+    { min: 0,  text: "狗都看不上", color: "#9E9E9E" },
+  ];
+  const TIER_SCORE = { "T1": 1.0, "T2": 0.8, "T3": 0.6, "T4": 0.4, "T5": 0.2 };
+
+  // 单条词缀满分 25：阶位占 60%（T1最高），roll 值占比占 40%
+  function slotScore(s) {
+    if (!s) return 0;
+    const tierW = TIER_SCORE[s.tier] || 0.2;
+    const cap = s.mod.tiers[s.tier].max * state.rarity.valueMultiplier;
+    const rollPct = cap > 0 ? Math.min(1, s.value / cap) : 0;
+    return Math.round(25 * (tierW * 0.6 + rollPct * 0.4) * 10) / 10;
+  }
+
+  function renderScore() {
+    let total = 0;
+    const items = [];
+    for (let i = 0; i < 4; i++) {
+      const s = state.slots[i];
+      if (!s) continue;
+      const sc = slotScore(s);
+      total += sc;
+      const cap = s.mod.tiers[s.tier].max * state.rarity.valueMultiplier;
+      items.push({
+        name: s.mod.name, tier: s.tier,
+        score: sc, rollPct: cap > 0 ? Math.min(1, s.value / cap) : 0,
+      });
+    }
+    total = Math.round(total * 10) / 10;
+    const verdict = VERDICTS.find(v => total >= v.min) || VERDICTS[VERDICTS.length - 1];
+
+    const num = $("#scoreNum");
+    num.textContent = String(total);
+    num.style.color = verdict.color;
+    const v = $("#scoreVerdict");
+    v.textContent = verdict.text;
+    v.style.color = verdict.color;
+    v.style.borderColor = verdict.color;
+    const fill = $("#scoreFill");
+    fill.style.width = total + "%";
+    fill.style.background = verdict.color;
+
+    const detail = $("#scoreDetail");
+    if (!items.length) { detail.innerHTML = "空装备——生成数据源后显示评分明细"; return; }
+    detail.innerHTML = items.map(it =>
+      '<span class="sc-item"><b>' + it.name + "</b> " + it.tier +
+      " · roll " + Math.round(it.rollPct * 100) + "% → " + it.score.toFixed(1) + " 分</span>"
+    ).join("") +
+    '<span class="sc-item" style="color:var(--text)">合计 <b>' + total + "</b> / 100</span>";
+  }
+
+  // ---------- 渲染 ----------
+  function render() {
+    renderParts();
+    renderRars();
+    renderEquip();
+    renderCurs();
+    renderTagBar();
+    renderHint();
+    renderScore();
+  }
+
+  function renderParts() {
+    const grid = $("#partGrid");
+    grid.innerHTML = "";
+    BASES.forEach(b => {
+      const btn = document.createElement("button");
+      btn.className = "part-btn" + (state.base.id === b.id ? " active" : "");
+      btn.textContent = b.part;
+      btn.title = "主词条池：" + b.mainStatPool;
+      btn.onclick = () => { state.base = b; generateEquip(); };
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderRars() {
+    const grid = $("#rarGrid");
+    grid.innerHTML = "";
+    RARITIES.forEach(r => {
+      const btn = document.createElement("button");
+      btn.className = "rar-btn" + (state.rarity.id === r.id ? " active" : "");
+      btn.style.color = r.hex;
+      btn.innerHTML = '<span class="dot" style="background:' + r.hex + '"></span>' +
+        '<span class="rar-name">' + r.name + '</span>' +
+        '<span class="rar-tier">最高 ' + r.maxTier + '</span>';
+      btn.onclick = () => {
+        state.rarity = r;
+        log("切换稀有度：<b>" + r.name + "</b>（最高可出 " + r.maxTier + "）", "ok");
+        state.targetMode = false;
+        render();
+      };
+      grid.appendChild(btn);
+    });
+  }
+
+  function renderEquip() {
+    const card = $("#equipCard");
+    const rc = state.rarity.hex;
+    card.style.borderColor = rc;
+    card.style.boxShadow = "0 0 24px " + rc + "33";
+
+    $("#equipName").textContent = state.base.part;
+    $("#equipSub").textContent = "数据源 · 序号 " + state.base.id + " · 允许标签 " + state.base.allowedTags.join(" / ");
+    $("#equipRarityTag").innerHTML = '<span style="color:' + rc + ';font-size:13px;font-weight:700;letter-spacing:1px;">' + state.rarity.name + " · " + state.rarity.enName + "</span>";
+    $("#mainStat").textContent = state.mainStat;
+
+    for (let i = 0; i < 4; i++) {
+      const el = document.querySelector('.slot[data-idx="' + i + '"]');
+      const s = state.slots[i];
+      const isPrefix = i < 2;
+      if (!s) {
+        el.className = "slot empty";
+        el.innerHTML = "＋ 空槽位";
+        el.onclick = () => onSlotClick(i);
+        continue;
+      }
+      el.className = "slot filled" +
+        (state.lockedIdx === i ? " locked" : "") +
+        (typeof state.targetMode === "object" ? " target" : "");
+      el.innerHTML =
+        '<div class="slot-top">' +
+          '<span class="mod-name">' + s.mod.name + '</span>' +
+          '<span class="tier-badge" style="color:' + rc + '">' + s.tier + "</span>" +
+          (state.lockedIdx === i ? '<span class="lock-badge">🔒</span>' : "") +
+        "</div>" +
+        '<div class="mod-val">' + fmtValue(s.mod, s.value) + "</div>" +
+        '<div class="mod-meta">' + (isPrefix ? "前缀" : "后缀") + " · " + s.mod.tag + (s.mod.esg !== "-" ? " · " + s.mod.esg : "") + "</div>";
+      el.onclick = () => onSlotClick(i);
+    }
+  }
+
+  function iconOf(id) {
+    return { "TH-1": "✂", "TH-2": "＋", "TH-3": "🔒", "TH-4": "◎", "TH-5": "♨", "TH-6": "↰", "TH-7": "↱", "TH-8": "↰", "TH-9": "↱" }[id] || "•";
+  }
+
+  // UI 精简描述（数据层保持飞书原文，此处仅覆盖展示）
+  const CUR_DESC_SHORT = {
+    "TH-1": "随机抹除1条词缀",
+    "TH-2": "随机空位写入1条",
+    "TH-3": "随机锁1条·仅≥3条可用",
+    "TH-4": "点词条→随机替换",
+    "TH-5": "全部数值重roll",
+  };
+
+  function renderCurs() {
+    const grid = $("#curGrid");
+    grid.innerHTML = "";
+    const main5 = CURRENCIES.filter(c => ["TH-1", "TH-2", "TH-3", "TH-4", "TH-5"].includes(c.id));
+    main5.forEach(c => {
+      const btn = document.createElement("button");
+      btn.className = "cur-btn" + (c.id === "TH-4" && state.targetMode !== false ? " active" : "");
+      btn.innerHTML =
+        '<span class="cur-icon">' + iconOf(c.id) + "</span>" +
+        '<span class="cur-info"><span class="cur-name">' + c.name + "</span>" +
+        '<span class="cur-desc">' + (CUR_DESC_SHORT[c.id] || c.effect) + "</span></span>";
+      btn.onclick = () => onCurClick(c.id);
+      grid.appendChild(btn);
+    });
+
+    // 旋向开关
+    const sg = document.createElement("div");
+    sg.className = "spin-group";
+    sg.innerHTML = '<div class="sg-title">旋向开关（定向下一次削除/增殖）</div>' +
+      '<div class="spin-row">' +
+        '<button class="spin-btn' + (state.spin.del === 1 ? " on" : "") + '" id="spDelL">左旋削除<br><small>→前缀</small></button>' +
+        '<button class="spin-btn' + (state.spin.del === 2 ? " on" : "") + '" id="spDelR">右旋削除<br><small>→后缀</small></button>' +
+        '<button class="spin-btn' + (state.spin.add === 1 ? " on" : "") + '" id="spAddL">左旋增殖<br><small>→前缀</small></button>' +
+        '<button class="spin-btn' + (state.spin.add === 2 ? " on" : "") + '" id="spAddR">右旋增殖<br><small>→后缀</small></button>' +
+      "</div>";
+    grid.appendChild(sg);
+    $("#spDelL").onclick = () => toggleSpin("del", 1);
+    $("#spDelR").onclick = () => toggleSpin("del", 2);
+    $("#spAddL").onclick = () => toggleSpin("add", 1);
+    $("#spAddR").onclick = () => toggleSpin("add", 2);
+  }
+
+  // 定向标签选择条（标签覆盖词缀表全部种类，分前缀/后缀两组）
+  function tagPoolTags(side) {
+    const seen = [];
+    MODS.forEach(m => {
+      if (m.type === side && seen.indexOf(m.tag) < 0) seen.push(m.tag);
+    });
+    return seen;
+  }
+  function tagUsable(side, tag) {
+    const pool = side === "前缀" ? prefixPool(state.base) : suffixPool(state.base);
+    return pool.some(m => m.tag === tag);
+  }
+  function renderTagBar() {
+    const bar = $("#tagBar");
+    if (state.targetMode === false) { bar.className = "tag-bar"; bar.innerHTML = ""; return; }
+    bar.className = "tag-bar show";
+    const cur = state.targetMode; // false | "select" | {side, tag}
+    const group = (side) => {
+      const tags = tagPoolTags(side);
+      return '<div class="tb-title">' + side + "标签：</div>" +
+        '<div class="tag-row">' +
+        tags.map(t => {
+          const usable = tagUsable(side, t);
+          const on = (typeof cur === "object" && cur.side === side && cur.tag === t);
+          return '<button class="tag-btn' + (on ? " on" : "") + (usable ? "" : " disabled") +
+            '" data-side="' + side + '" data-tag="' + t + '"' +
+            (usable ? "" : ' title="当前部位无此' + side + '标签词缀"') + ">" + t + "</button>";
+        }).join("") + "</div>";
+    };
+    bar.innerHTML = group("前缀") + group("后缀");
+    bar.querySelectorAll(".tag-btn").forEach(b => {
+      b.onclick = () => {
+        if (b.classList.contains("disabled")) { log("当前部位没有「" + b.getAttribute("data-tag") + "」的" + b.getAttribute("data-side") + "词缀", "warn"); return; }
+        state.targetMode = { side: b.getAttribute("data-side"), tag: b.getAttribute("data-tag") };
+        log("定向代码：已选择" + state.targetMode.side + "标签池「" + state.targetMode.tag + "」，点击要替换的" + state.targetMode.side + "词条", "ok");
+        render();
+      };
+    });
+  }
+
+  function renderHint() {
+    const hint = $("#hint");
+    const spinText = (k) => state.spin[k] === 1 ? "左旋(前缀)" : state.spin[k] === 2 ? "右旋(后缀)" : "任意";
+    if (state.targetMode === "select") {
+      hint.innerHTML = "▶ 定向代码：请选择目标<b>标签池</b>（已分前缀/后缀两组）";
+    } else if (typeof state.targetMode === "object") {
+      hint.innerHTML = "▶ 定向代码：" + state.targetMode.side + "标签池「<b>" + state.targetMode.tag + "</b>」，点击要替换的" + (state.targetMode.side === "前缀" ? "前缀" : "后缀") + "<b>词条</b>";
+    } else {
+      hint.innerHTML =
+        "削除·增殖·锁定·净化点击即随机执行；定向代码先点再选词条。" +
+        " 当前旋向：削除→" + spinText("del") + "｜增殖→" + spinText("add") +
+        "<br>锁定 <b>" + (state.lockedIdx >= 0 ? "1 条（" + state.slots[state.lockedIdx].mod.name + "）" : "0 条") + "</b>";
+    }
+  }
+
+  // ---------- 交互 ----------
+  function onCurClick(cid) {
+    switch (cid) {
+      case "TH-1": doDelete(); break;
+      case "TH-2": doAdd(); break;
+      case "TH-3": doLock(); break;
+      case "TH-4":
+        if (state.targetMode === false) {
+          state.targetMode = "select";
+          log("定向代码：选择目标标签池", "ok");
+        } else {
+          state.targetMode = false;
+          log("已取消定向", "ok");
+        }
+        render();
+        break;
+      case "TH-5": doPurify(); break;
+    }
+  }
+
+  function onSlotClick(idx) {
+    if (typeof state.targetMode === "object") {
+      if (!state.slots[idx]) { log("请选择一条已存在的词条", "warn"); return; }
+      doTarget(idx);
+      return;
+    }
+    if (state.targetMode === "select") {
+      log("请先在上方选择定向标签池", "warn");
+      return;
+    }
+    if (state.slots[idx]) log("点击词缀「" + state.slots[idx].mod.name + "」——可直接使用上方通货", "warn");
+  }
+
+  // ---------- 初始化 ----------
+  $("#genBtn").onclick = generateEquip;
+  $("#resetBtn").onclick = () => {
+    state.slots = [null, null, null, null];
+    state.lockedIdx = -1;
+    state.targetMode = false;
+    state.spin = { del: 0, add: 0 };
+    log("重置全部", "ok");
+    render();
+  };
+
+  renderChangelog();
+  generateEquip();
+})();
+</script>
+</body>
+</html>
